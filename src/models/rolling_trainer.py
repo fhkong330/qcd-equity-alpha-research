@@ -154,6 +154,7 @@ def rolling_train_predict(
     data = data.sort_values(["date", "ticker"]).reset_index(drop=True)
 
     rebalance_dates = get_rebalance_dates(data, date_col="date", freq=rebalance_freq)
+    #rebalance_dates = rebalance_dates[-3:] #test
 
     prediction_frames = []
     coefficient_frames = []
@@ -161,17 +162,56 @@ def rolling_train_predict(
 
     all_dates = pd.Series(sorted(data["date"].drop_duplicates()))
 
+    purge_days = 20
+
     for reb_date in rebalance_dates:
-        eligible_dates = all_dates[all_dates < reb_date]
+        prior_dates = all_dates[all_dates < reb_date]
+
+        if len(prior_dates) <= purge_days:
+            continue
+
+        eligible_dates = prior_dates.iloc[:-purge_days]
+
         if eligible_dates.empty:
             continue
 
         train_dates = eligible_dates.iloc[-lookback_window:]
+
+        print(
+            "rebalance:", reb_date,
+            "| train_start:", train_dates.iloc[0],
+            "| train_end:", train_dates.iloc[-1],
+            "| purge_days:", purge_days,
+        )
+
         train_df = data[data["date"].isin(train_dates)].copy()
         test_df = data[data["date"] == reb_date].copy()
 
         train_df = train_df.dropna(subset=factor_cols + [target_col]).copy()
         test_df = test_df.dropna(subset=factor_cols).copy()
+
+        # ===== Timing audit =====
+        audit_date = pd.Timestamp("2024-06-28")
+
+        if reb_date == audit_date:
+            print("\n===== TIMING AUDIT =====")
+            print("Rebalance date:", reb_date)
+
+            print("\nLast 10 prior dates:")
+            print(prior_dates.tail(10).tolist())
+
+            print("\nPurged dates:")
+            print(prior_dates.iloc[-purge_days:].tolist())
+
+            print("\nTraining window:")
+            print("Train start:", train_dates.iloc[0])
+            print("Train end:", train_dates.iloc[-1])
+            print("Number of train dates:", len(train_dates))
+
+            print("\nTest date:")
+            print(test_df["date"].drop_duplicates().tolist())
+
+            print("========================\n")
 
         if len(train_df) < min_train_rows or test_df.empty:
             continue

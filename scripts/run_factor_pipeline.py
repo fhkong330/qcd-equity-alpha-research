@@ -48,6 +48,14 @@ def main() -> None:
 
     factor_cols = get_factor_columns(factor_df)
 
+    # Lag factors by one trading day
+    factor_df = factor_df.sort_values(["ticker", "date"]).reset_index(drop=True)
+
+    factor_df[factor_cols] = (
+        factor_df.groupby("ticker")[factor_cols]
+        .shift(1)
+    )
+
     print("Saving raw factor panel...")
     factor_panel_path = PROCESSED_DATA_DIR / "factor_panels" / "raw_factor_panel.parquet"
     factor_df.to_parquet(factor_panel_path, index=False)

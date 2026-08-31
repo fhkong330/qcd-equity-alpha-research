@@ -66,22 +66,19 @@ def assign_quantile_groups(
         raise ValueError(f"Missing required columns: {missing}")
 
     out = df.copy()
+    out[group_col] = np.nan
 
-    def _assign(group: pd.DataFrame) -> pd.DataFrame:
-        result = pd.Series(np.nan, index=group.index, dtype=float)
+    for _, group in out.groupby("date"):
         valid = group[score_col].notna()
 
         if valid.sum() < n_groups:
-            group[group_col] = result
-            return group
+            continue
 
         ranks = group.loc[valid, score_col].rank(method="first")
         bins = pd.qcut(ranks, q=n_groups, labels=False) + 1
-        result.loc[valid] = bins.astype(float)
-        group[group_col] = result
-        return group
 
-    out = out.groupby("date", group_keys=False).apply(_assign)
+        out.loc[ranks.index, group_col] = bins.astype(float)
+
     return out
 
 
